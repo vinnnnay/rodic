@@ -359,8 +359,8 @@ export default function StripPage() {
                         const width = Math.max(1, xFor(strip, range.end_m) - x);
                         const selected =
                           selection?.layer.id === layer.id &&
-                          selection.range.start_m === range.start_m &&
-                          selection.range.end_m === range.end_m;
+                          selection?.range.start_m === range.start_m &&
+                          selection?.range.end_m === range.end_m;
                         return (
                           <g key={`${range.start_m}-${range.end_m}-${rangeIndex}`}>
                             <rect

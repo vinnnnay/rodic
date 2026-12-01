@@ -138,6 +138,7 @@ def dashboard(db: Session, package_id: int, *, today: date | None = None) -> dic
 
         output.append(
             {
+                "id": layer.id,
                 "layer_id": layer.id,
                 "code": layer.code,
                 "name": layer.name,

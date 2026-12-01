@@ -244,6 +244,15 @@ def test_as_on_equals_live_and_historical_strip(seeded, login):
     as_on_today = seeded.get(f"/packages/{package['id']}/strip?as_on={today}", headers=contractor)
     assert live.status_code == 200 and as_on_today.status_code == 200
     assert live.json()["layers"] == as_on_today.json()["layers"]
+    assert all(layer["id"] == layer["layer_id"] for layer in live.json()["layers"])
+
+    progress = seeded.get(f"/packages/{package['id']}/progress", headers=contractor)
+    assert progress.status_code == 200
+    assert all(layer["id"] == layer["layer_id"] for layer in progress.json()["layers"])
+
+    dashboard = seeded.get(f"/dashboard/{package['id']}", headers=contractor)
+    assert dashboard.status_code == 200
+    assert all(layer["id"] == layer["layer_id"] for layer in dashboard.json()["layers"])
 
     historic = seeded.get(f"/packages/{package['id']}/strip?as_on={forty_days_ago}", headers=contractor)
     assert historic.status_code == 200

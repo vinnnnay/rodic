@@ -65,6 +65,7 @@ def progress_for_package(
         ranges = approved_ranges_at(db, package_id, layer.id, at)
         output_layers.append(
             {
+                "id": layer.id,
                 "layer_id": layer.id,
                 "code": layer.code,
                 "name": layer.name,
@@ -201,6 +202,7 @@ def strip_for_package(db: Session, package_id: int, at: datetime) -> dict[str, A
         ]
         output_layers.append(
             {
+                "id": layer.id,
                 "layer_id": layer.id,
                 "code": layer.code,
                 "name": layer.name,
