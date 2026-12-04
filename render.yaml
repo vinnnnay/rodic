@@ -2,6 +2,7 @@ services:
   - type: web
     name: rfi-workflow-api
     runtime: docker
+    plan: free
     rootDir: api
     dockerfilePath: ./Dockerfile
     dockerContext: .

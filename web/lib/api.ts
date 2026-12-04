@@ -14,7 +14,9 @@ import type {
   User,
 } from "./types";
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000")
+  .trim()
+  .replace(/\/+$/, "");
 
 const ACCESS_KEY = "rfi_access_token";
 const REFRESH_KEY = "rfi_refresh_token";
