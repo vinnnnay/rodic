@@ -57,6 +57,7 @@ The login page has one-click buttons for the four main personas.
 - Six ordered layers: `EMB → SG → GSB → WMM → DBM → BC`.
 - PKG1 has approved Embankment and Subgrade from `0+000` to `12+000`.
 - GSB is approved at `10+000–10+500` and `10+700–11+000`, leaving a deliberate **200 m gap** at `10+500–10+700`.
+- PKG1 also has a GSB resubmission at `11+000–11+500`, repeated rejected GSB trials around `11+300–11+800`, and a rejected WMM trial at `11+000–11+500`. This creates a heatmap hot spot peaking at **3 rejections per 100 m bucket** and makes `11+200` a chainage where the cross-section shows approved, under-inspection, rejected and not-started layers together.
 - PKG2 has approved work up to GSB on `0+000–5+000`, plus an **overdue WMM inspection** submitted more than 48 hours ago.
 - Six months of plan quantities per layer, used by the planned-vs-actual dashboard.
 
@@ -82,6 +83,9 @@ The login page has one-click buttons for the four main personas.
 | Partial approval | Approved and rejected pieces are materialised as separate segments; a revision RFI is created for the rejected remainder only. |
 | Progress | As-on cumulative km per layer, computed only from `APPROVED` segments. |
 | Strip view | Chainage × layer SVG renderer with state colours, at-risk hatching, zoom and PNG export. |
+| Mini-map brush | A thin whole-package overview above the strip. One row per layer, plus a draggable/resizable window that pans or zooms the main strip. Mouse and touch use the same pointer handlers. |
+| Rejection heatmap | Optional overlay that counts `REJECTED` segments per chainage bucket and layer in SQL, then colours cells from light to dark red. Off by default; the status colours are untouched when off. |
+| Layer cross-section | Click the strip (or type `10+600`) to see all six layers at that exact chainage, bottom to top, with status, RFI number, timestamp and the lower-layer reason when the layer cannot start. |
 | Time machine | Replays the road on any historical date by filtering approvals/revocations by timestamp. |
 | Stretch explainer | Partitions a clicked range at every boundary and returns a reason per sub-range: lower layer missing, ready but not requested, awaiting inspection, rejected/resubmit, at risk, or done. |
 | Eligible stretches | `approved(layer below) − (open + approved)(this layer)`, ready to prefill a new RFI. |
@@ -91,6 +95,28 @@ The login page has one-click buttons for the four main personas.
 | Revocation | Optional engineer/admin endpoint to revoke an approval; dependent upper-layer segments are flagged `at_risk`. |
 | Idempotency | Optional `Idempotency-Key` header on submit and decision; replay-safe. |
 | Scoping | Contractors and engineers only see their package; PM/admin see everything; role checks are enforced server-side. |
+
+---
+
+## Visual features
+
+### 1. Rejection heatmap
+
+`GET /packages/{id}/heatmap?layer=&bucket_m=100&as_on=` splits the package into buckets with PostgreSQL `generate_series` and tests `rfi_segments.span && int4range(bucket_start, bucket_end, '[)')`. It returns one row per bucket and layer plus `max_rejections` for scaling. Allowed bucket widths are 50, 100, 250 and 500 m. Only `REJECTED` segments with `rejected_at <= as_on` are counted, and the usual package scoping applies.
+
+**Screenshot description:** the strip page with **Heatmap** enabled. The rows are washed light red where there are no rejections, and the GSB row around 11+300–11+800 turns through progressively darker red as overlapping failed trials stack up. A legend reads “Rejections per 100 m bucket” from 0 to the maximum. Hovering a cell shows a native tooltip such as “3 rejections on GSB, 11+500 to 11+600”; clicking it opens the existing stretch explainer for that bucket.
+
+### 2. Layer cross-section
+
+`GET /packages/{id}/cross-section?chainage=<metres>&as_on=` returns all six layers at one point, ordered bottom to top. Statuses are derived from the same `strip_for_package` function used by the strip view, then mapped to `APPROVED`, `UNDER_INSPECTION`, `REJECTED`, `NOT_STARTED` or `AT_RISK`. Each entry carries the RFI number, the state timestamp and a `blocked_reason` when the layer below is not approved at that point.
+
+**Screenshot description:** the right-hand **Layer cross-section** card at chainage `11+200`. Six stacked rectangles run from Embankment at the bottom to Bituminous Concrete at the top: Embankment and Subgrade are green, GSB is amber under inspection, WMM is rose rejected, and DBM/BC are grey with “WMM not approved here” and “DBM not approved here”. Each rectangle shows the layer name, status and RFI number. The chainage input and **Inspect** button sit above the stack, and a dashed blue cursor marks the same point on the strip and mini-map.
+
+### 3. Mini-map overview bar
+
+The mini-map is frontend-only and uses the existing `GET /packages/{id}/strip` response. It draws one thin, unlabelled row per layer for the whole package and overlays a brush window. Dragging the window pans the main strip; dragging either edge zooms it. Pointer events provide mouse and touch support, the minimum window is 500 m, and the window is shared with the heatmap and cross-section selection.
+
+**Screenshot description:** the thin **Mini-map** card above the strip. Six dense rows show approved green, amber open, rose rejected and grey not-started work across 0+000–20+000. A translucent dark window with bold edge handles encloses the visible part of the main strip, a blue dashed line marks the cross-section point, and the header reads “Viewing 0+000 to 20+000”. A **Reset view** button restores the full package.
 
 ---
 
@@ -128,6 +154,8 @@ All routes except `/health`, `/`, `/auth/login` and `/auth/refresh` require `Aut
 | GET | `/packages/{id}` | any | Package detail |
 | GET | `/packages/{id}/progress?as_on=` | any | As-on progress |
 | GET | `/packages/{id}/strip?as_on=` | any | As-on strip ledger |
+| GET | `/packages/{id}/heatmap?layer=&bucket_m=&as_on=` | any | Rejection counts per chainage bucket and layer |
+| GET | `/packages/{id}/cross-section?chainage=&as_on=` | any | Six-layer status stack at one chainage point |
 | GET | `/packages/{id}/stretch?layer=&from_ch=&to_ch=` | any | RFIs touching a stretch |
 | GET | `/packages/{id}/stretch/explain?layer=&from_ch=&to_ch=&as_on=` | any | Reason-per-sub-range explainer |
 | GET | `/packages/{id}/eligible?layer=` | any | Ready-to-request intervals |
@@ -160,7 +188,7 @@ Errors have a stable shape:
 
 ## Testing
 
-The backend suite covers chainage arithmetic (including Hypothesis properties), the complete transition matrix, layer enforcement, overlap refusal at API and database level, the partial-approval panel scenario, concurrency, audit tampering and package scoping.
+The backend suite covers chainage arithmetic (including Hypothesis properties), the complete transition matrix, layer enforcement, overlap refusal at API and database level, the partial-approval panel scenario, concurrency, audit tampering, package scoping, heatmap bucket counts and as-on cut-offs, and cross-section statuses/boundaries.
 
 ```bash
 # builds an image with dev dependencies and runs pytest against a throwaway Postgres
@@ -185,10 +213,11 @@ Frontend checks:
 cd web
 npm ci
 npm run typecheck
+npm test          # mini-map pixel/window maths, including clamping and the 500 m minimum
 npm run build
 ```
 
-The suite currently reports **248 passing tests**.
+The backend suite currently reports **251 passing tests**. The frontend mini-map suite reports **6 passing tests**.
 
 ---
 
@@ -208,7 +237,7 @@ api/
 web/
   app/(app)/           authenticated App Router pages
   components/          shell, auth, toast, UI primitives
-  lib/                 typed API client, types, utilities
+  lib/                 typed API client, types, utilities, mini-map maths
 docs/
   architecture.md      invariants, transactions, concurrency
   erd.md               Mermaid ERD
@@ -247,3 +276,5 @@ Copy `.env.example` if you want to override the compose defaults.
 - **Seed is idempotent.** It skips when `PKG1` exists; use `docker compose down -v` for a truly clean reseed.
 
 See [`IMPLEMENTATION.md`](IMPLEMENTATION.md) for the feature-by-feature mapping to the implementation plan.
+#   r o d i c  
+ 
