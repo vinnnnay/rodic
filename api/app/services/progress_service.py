@@ -91,6 +91,7 @@ def _add_piece(
     priority: int,
     rfi: RFI | None,
     at_risk: bool = False,
+    since: datetime | None = None,
 ) -> None:
     for start, end in ranges:
         pieces.append(
@@ -103,6 +104,7 @@ def _add_piece(
                 "number": rfi.number if rfi else None,
                 "rfi_status": rfi.status if rfi else None,
                 "at_risk": at_risk,
+                "since": since,
             }
         )
 
@@ -144,7 +146,7 @@ def strip_for_package(db: Session, package_id: int, at: datetime) -> dict[str, A
                 and rfi.submitted_at <= at
                 and (rfi.decided_at is None or rfi.decided_at > at)
             ):
-                _add_piece(pieces, requested, state="OPEN", priority=50, rfi=rfi)
+                _add_piece(pieces, requested, state="OPEN", priority=50, rfi=rfi, since=rfi.submitted_at)
                 for start, end in requested:
                     boundaries.update((start, end))
             for segment in rfi.segments:
@@ -152,14 +154,37 @@ def strip_for_package(db: Session, package_id: int, at: datetime) -> dict[str, A
                 if segment.state == "APPROVED" or (segment.state == "REVOKED" and segment.approved_at):
                     if segment.approved_at is not None and segment.approved_at <= at:
                         if segment.revoked_at is None or segment.revoked_at > at:
-                            _add_piece(pieces, [(start, end)], state="APPROVED", priority=60, rfi=rfi, at_risk=segment.at_risk)
+                            _add_piece(
+                                pieces,
+                                [(start, end)],
+                                state="APPROVED",
+                                priority=60,
+                                rfi=rfi,
+                                at_risk=segment.at_risk,
+                                since=segment.approved_at,
+                            )
                             boundaries.update((start, end))
                         else:
-                            _add_piece(pieces, [(start, end)], state="REVOKED", priority=40, rfi=rfi, at_risk=True)
+                            _add_piece(
+                                pieces,
+                                [(start, end)],
+                                state="REVOKED",
+                                priority=40,
+                                rfi=rfi,
+                                at_risk=True,
+                                since=segment.revoked_at,
+                            )
                             boundaries.update((start, end))
                 elif segment.state == "REJECTED":
                     if segment.rejected_at is not None and segment.rejected_at <= at:
-                        _add_piece(pieces, [(start, end)], state="REJECTED", priority=30, rfi=rfi)
+                        _add_piece(
+                            pieces,
+                            [(start, end)],
+                            state="REJECTED",
+                            priority=30,
+                            rfi=rfi,
+                            since=segment.rejected_at,
+                        )
                         boundaries.update((start, end))
         ordered = sorted(boundaries)
         merged: list[dict[str, Any]] = []
@@ -172,12 +197,14 @@ def strip_for_package(db: Session, package_id: int, at: datetime) -> dict[str, A
             number = chosen["number"] if chosen else None
             rfi_status = chosen["rfi_status"] if chosen else None
             at_risk = chosen["at_risk"] if chosen else False
+            since = chosen["since"] if chosen else None
             if (
                 merged
                 and merged[-1]["end_m"] == left
                 and merged[-1]["state"] == state
                 and merged[-1]["rfi_id"] == rfi_id
                 and merged[-1]["at_risk"] == at_risk
+                and merged[-1]["since"] == since
             ):
                 merged[-1]["end_m"] = right
                 merged[-1]["to_ch"] = chainage.fmt(right)
@@ -195,6 +222,7 @@ def strip_for_package(db: Session, package_id: int, at: datetime) -> dict[str, A
                         "number": number,
                         "rfi_status": rfi_status,
                         "at_risk": at_risk,
+                        "since": since.isoformat() if since is not None else None,
                     }
                 )
         approved_parts = [

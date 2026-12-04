@@ -1,9 +1,11 @@
 import type {
   AuditRow,
   AuditVerify,
+  CrossSection,
   Dashboard,
   Eligible,
   Explain,
+  Heatmap,
   PlanUpload,
   Progress,
   RFI,
@@ -213,6 +215,17 @@ export const api = {
     }),
   strip: (packageId: number, asOn?: string) =>
     request<Strip>(`/packages/${packageId}/strip${asOn ? `?as_on=${asOn}` : ""}`),
+  heatmap: (packageId: number, bucketM = 100, asOn?: string, layer?: string) => {
+    const params = new URLSearchParams({ bucket_m: String(bucketM) });
+    if (asOn) params.set("as_on", asOn);
+    if (layer) params.set("layer", layer);
+    return request<Heatmap>(`/packages/${packageId}/heatmap?${params.toString()}`);
+  },
+  crossSection: (packageId: number, chainage: number, asOn?: string) => {
+    const params = new URLSearchParams({ chainage: String(chainage) });
+    if (asOn) params.set("as_on", asOn);
+    return request<CrossSection>(`/packages/${packageId}/cross-section?${params.toString()}`);
+  },
   stretch: (packageId: number, layer: string, fromCh: string, toCh: string) =>
     request<{ rfis: RFI[] }>(
       `/packages/${packageId}/stretch?layer=${encodeURIComponent(layer)}&from_ch=${encodeURIComponent(

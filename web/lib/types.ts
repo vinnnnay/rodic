@@ -98,6 +98,7 @@ export type StripRange = {
   number: string | null;
   rfi_status: string | null;
   at_risk: boolean;
+  since?: string | null;
 };
 
 export type StripLayer = Layer & {
@@ -236,4 +237,56 @@ export type PlanUpload = {
     month: string;
     planned_km: number;
   }[];
+};
+
+export type HeatmapBucket = {
+  layer: string;
+  layer_id: number;
+  layer_name: string;
+  order_no: number;
+  from_m: number;
+  to_m: number;
+  from_ch: string;
+  to_ch: string;
+  rejections: number;
+};
+
+export type Heatmap = {
+  package_id: number;
+  package_code: string;
+  package_name: string;
+  start_m: number;
+  end_m: number;
+  bucket_m: number;
+  as_on: string;
+  max_rejections: number;
+  buckets: HeatmapBucket[];
+};
+
+export type CrossStatus =
+  | "APPROVED"
+  | "UNDER_INSPECTION"
+  | "REJECTED"
+  | "NOT_STARTED"
+  | "AT_RISK";
+
+export type CrossSectionLayer = {
+  layer: string;
+  layer_id: number;
+  layer_name: string;
+  order_no: number;
+  status: CrossStatus;
+  rfi_number: string | null;
+  since: string | null;
+  blocked_reason: string | null;
+};
+
+export type CrossSection = {
+  package_id: number;
+  package_code: string;
+  package_name: string;
+  chainage: number;
+  chainage_label: string;
+  as_on: string;
+  layers: CrossSectionLayer[];
 };

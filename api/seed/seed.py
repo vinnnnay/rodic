@@ -83,6 +83,125 @@ def _approved_rfi(
     return rfi
 
 
+def _open_rfi(
+    db,
+    *,
+    package: Package,
+    layer: Layer,
+    seq: int,
+    start: int,
+    end: int,
+    contractor: User,
+    engineer: User,
+    submitted_days_ago: float,
+    description: str,
+) -> RFI:
+    submitted = _at(submitted_days_ago)
+    number = f"{package.code}/{layer.code}/{seq:04d}"
+    rfi = RFI(
+        package_id=package.id,
+        layer_id=layer.id,
+        seq_no=seq,
+        revision=0,
+        number=number,
+        status="SUBMITTED",
+        raised_by=contractor.id,
+        assigned_engineer=engineer.id,
+        requested_span=pg_range(start, end),
+        requested_ranges=[[start, end]],
+        description=description,
+        submitted_at=submitted,
+        version=1,
+    )
+    db.add(rfi)
+    db.flush()
+    db.add(
+        RFISegment(
+            rfi_id=rfi.id,
+            package_id=package.id,
+            layer_id=layer.id,
+            span=pg_range(start, end),
+            state="OPEN",
+        )
+    )
+    write_audit(
+        db,
+        actor_id=contractor.id,
+        entity="rfi",
+        entity_id=rfi.id,
+        action="SUBMIT",
+        new_value={"number": rfi.number, "status": "SUBMITTED", "span": [start, end]},
+    )
+    return rfi
+
+
+def _rejected_rfi(
+    db,
+    *,
+    package: Package,
+    layer: Layer,
+    seq: int,
+    start: int,
+    end: int,
+    contractor: User,
+    engineer: User,
+    rejected_days_ago: float,
+    description: str,
+) -> RFI:
+    submitted = _at(rejected_days_ago + 2)
+    decided = _at(rejected_days_ago)
+    number = f"{package.code}/{layer.code}/{seq:04d}"
+    rfi = RFI(
+        package_id=package.id,
+        layer_id=layer.id,
+        seq_no=seq,
+        revision=0,
+        number=number,
+        status="REJECTED",
+        raised_by=contractor.id,
+        assigned_engineer=engineer.id,
+        requested_span=pg_range(start, end),
+        requested_ranges=[[start, end]],
+        description=description,
+        submitted_at=submitted,
+        scheduled_for=submitted + timedelta(hours=8),
+        inspected_at=submitted + timedelta(hours=20),
+        decided_at=decided,
+        version=3,
+    )
+    db.add(rfi)
+    db.flush()
+    db.add(
+        RFISegment(
+            rfi_id=rfi.id,
+            package_id=package.id,
+            layer_id=layer.id,
+            span=pg_range(start, end),
+            state="REJECTED",
+            rejected_at=decided,
+        )
+    )
+    db.add(
+        RFIDecision(
+            rfi_id=rfi.id,
+            decided_by=engineer.id,
+            decision="reject",
+            reason="Seeded failed inspection",
+            approved_ranges=[],
+            decided_at=decided,
+        )
+    )
+    write_audit(
+        db,
+        actor_id=engineer.id,
+        entity="rfi",
+        entity_id=rfi.id,
+        action="REJECT",
+        new_value={"number": rfi.number, "status": "REJECTED", "span": [start, end]},
+    )
+    return rfi
+
+
 def seed() -> None:
     db = SessionLocal()
     try:
@@ -195,6 +314,67 @@ def seed() -> None:
             engineer=engineer1,
             approved_days_ago=34,
             description="GSB 150 mm compacted, chainage 10+700 to 11+000.",
+        )
+        # Rejection hotspots and a chainage that shows every cross-section status.
+        _open_rfi(
+            db,
+            package=pkg1,
+            layer=layers["GSB"],
+            seq=3,
+            start=11000,
+            end=11500,
+            contractor=contractor1,
+            engineer=engineer1,
+            submitted_days_ago=2.0,
+            description="GSB resubmission after the joint was reworked.",
+        )
+        _rejected_rfi(
+            db,
+            package=pkg1,
+            layer=layers["GSB"],
+            seq=4,
+            start=11300,
+            end=11600,
+            contractor=contractor1,
+            engineer=engineer1,
+            rejected_days_ago=1.2,
+            description="GSB density failed at 11+300 to 11+600.",
+        )
+        _rejected_rfi(
+            db,
+            package=pkg1,
+            layer=layers["GSB"],
+            seq=5,
+            start=11350,
+            end=11650,
+            contractor=contractor1,
+            engineer=engineer1,
+            rejected_days_ago=0.9,
+            description="GSB level failed on the overlapping trial stretch.",
+        )
+        _rejected_rfi(
+            db,
+            package=pkg1,
+            layer=layers["GSB"],
+            seq=6,
+            start=11500,
+            end=11800,
+            contractor=contractor1,
+            engineer=engineer1,
+            rejected_days_ago=0.6,
+            description="GSB compaction failed at 11+500 to 11+800.",
+        )
+        _rejected_rfi(
+            db,
+            package=pkg1,
+            layer=layers["WMM"],
+            seq=1,
+            start=11000,
+            end=11500,
+            contractor=contractor1,
+            engineer=engineer1,
+            rejected_days_ago=1.0,
+            description="WMM trial rejected; GSB below was later resubmitted.",
         )
 
         # Package 2 has an overdue RFI waiting for inspection.

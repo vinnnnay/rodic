@@ -236,6 +236,7 @@ def test_ready_and_explain_for_panel(seeded, login):
 
 def test_as_on_equals_live_and_historical_strip(seeded, login):
     contractor = login("contractor@roadline.dev", "Contractor123!")
+    engineer = login("engineer@roadline.dev", "Engineer123!")
     package = _package(seeded, contractor)
     today = datetime.now(timezone.utc).date().isoformat()
     forty_days_ago = (datetime.now(timezone.utc) - timedelta(days=40)).date().isoformat()
@@ -250,7 +251,7 @@ def test_as_on_equals_live_and_historical_strip(seeded, login):
     assert progress.status_code == 200
     assert all(layer["id"] == layer["layer_id"] for layer in progress.json()["layers"])
 
-    dashboard = seeded.get(f"/dashboard/{package['id']}", headers=contractor)
+    dashboard = seeded.get(f"/dashboard/{package['id']}", headers=engineer)
     assert dashboard.status_code == 200
     assert all(layer["id"] == layer["layer_id"] for layer in dashboard.json()["layers"])
 

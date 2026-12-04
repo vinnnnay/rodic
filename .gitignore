@@ -16,6 +16,7 @@ htmlcov/
 node_modules/
 .next/
 out/
+.test-build/
 npm-debug.log*
 yarn-error.log*
 pnpm-debug.log*

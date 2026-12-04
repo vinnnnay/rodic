@@ -14,6 +14,7 @@ from app.models import Layer, Package, RFI
 from app.serializers import rfi_out
 from app.services.explain_service import eligible_stretches, explain_stretch
 from app.services.progress_service import as_on_moment, strip_for_package
+from app.services.visual_service import cross_section_for_package, heatmap_for_package
 
 router = APIRouter(prefix="/packages", tags=["packages"])
 
@@ -110,6 +111,38 @@ def progress(
     from app.services.progress_service import progress_for_package
 
     return progress_for_package(db, package_id, as_on_moment(as_on))
+
+
+@router.get("/{package_id}/heatmap")
+def heatmap(
+    package_id: int,
+    user: CurrentUser,
+    db: DbSession,
+    layer: str | None = None,
+    bucket_m: int = Query(default=100, description="Bucket width in metres: 50, 100, 250 or 500"),
+    as_on: date | None = None,
+) -> dict:
+    ensure_package_access(user, package_id)
+    layer_row = _layer(db, layer) if layer else None
+    return heatmap_for_package(
+        db,
+        package_id,
+        as_on_moment(as_on),
+        layer=layer_row,
+        bucket_m=bucket_m,
+    )
+
+
+@router.get("/{package_id}/cross-section")
+def cross_section(
+    package_id: int,
+    user: CurrentUser,
+    db: DbSession,
+    chainage_m: int = Query(..., alias="chainage", ge=0, description="Chainage point in metres"),
+    as_on: date | None = None,
+) -> dict:
+    ensure_package_access(user, package_id)
+    return cross_section_for_package(db, package_id, chainage_m, as_on_moment(as_on))
 
 
 @router.get("/{package_id}/stretch")
